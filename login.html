@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Вход - ПИКСЕЛЬ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="login-page auth-page">
+
+<!-- Кастомное уведомление -->
+<div id="notification" class="notification hidden">
+    <div class="notification-content">
+        <img src="/icons/info.png" alt="Инфо" class="notification-icon">
+        <span class="notification-message" id="notificationMessage"></span>
+    </div>
+</div>
+
+<div class="header">
+    <div class="logo">
+        <img src="/icons/logo.png" alt="ПИКСЕЛЬ" class="logo-icon">
+        <h1>ПИКСЕЛЬ</h1>
+    </div>
+</div>
+
+<div class="auth-container">
+    <div class="auth-card">
+        <h2>Вход</h2>
+        <input id="u" placeholder="Логин">
+        <input id="p" type="password" placeholder="Пароль">
+        <button onclick="login()">Войти</button>
+        <a href="/register">Нет аккаунта? Зарегистрироваться</a>
+    </div>
+</div>
+
+<script>
+let notificationTimer = null;
+
+function showNotification(message, icon = '/icons/info.png') {
+    const notification = document.getElementById('notification');
+    const messageElement = document.getElementById('notificationMessage');
+    const iconElement = document.querySelector('.notification-icon');
+    
+    if (notificationTimer) {
+        clearTimeout(notificationTimer);
+    }
+    
+    messageElement.textContent = message;
+    iconElement.src = icon;
+    
+    notification.classList.remove('hidden');
+    notification.classList.add('show');
+    
+    notificationTimer = setTimeout(() => {
+        notification.classList.remove('show');
+        notification.classList.add('hidden');
+    }, 2000);
+}
+
+function hideNotification() {
+    const notification = document.getElementById('notification');
+    notification.classList.remove('show');
+    notification.classList.add('hidden');
+}
+
+function login(){
+    const login = document.getElementById('u').value;
+    const password = document.getElementById('p').value;
+    
+    if (!login || !password) {
+        showNotification('Заполните все поля', '/icons/warning.png');
+        return;
+    }
+    
+    fetch("/login", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({u: login, p: password})
+    })
+    .then(r => r.json())
+    .then(d => {
+        if(d.id) {
+            showNotification('Вход выполнен успешно!', '/icons/success.png');
+            setTimeout(() => {
+                window.location.href = "/";
+            }, 1000);
+        } else {
+            showNotification('Неверный логин или пароль', '/icons/error.png');
+        }
+    })
+    .catch(error => {
+        showNotification('Ошибка соединения', '/icons/error.png');
+    });
+}
+
+document.getElementById('notification').addEventListener('click', hideNotification);
+</script>
+
+</body>
+</html>

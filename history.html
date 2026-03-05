@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>История заказов - ПИКСЕЛЬ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="header">
+    <div class="logo">
+        <img src="/icons/logo.png" alt="ПИКСЕЛЬ" class="logo-icon">
+        <h1>ПИКСЕЛЬ</h1>
+    </div>
+    <div class="user-info" id="userInfo"></div>
+    <div class="cart-info" onclick="location.href='/cart'">
+        <img src="/icons/cart.png" alt="Корзина" class="icon">
+        Корзина (<span id="cartCount">0</span>)
+    </div>
+    <div class="nav-links" id="navLinks"></div>
+</div>
+
+<h2><img src="/icons/history.png" alt="История" class="icon"> История заказов</h2>
+
+<div class="stats-summary card">
+    <div class="stats-grid" id="orderStats"></div>
+</div>
+
+<div id="orders" class="orders-container"></div>
+
+<script>
+fetch("/check-auth")
+.then(r => r.json())
+.then(data => {
+    if (data.authenticated) {
+        document.getElementById('userInfo').innerHTML = `<img src="/icons/user.png" alt="Пользователь" class="icon"> ${data.username}`;
+        
+        let navHtml = `
+            <a href="/"><img src="/icons/home.png" alt="Главная" class="icon"> Главная</a>
+            <a href="/profile"><img src="/icons/profile.png" alt="Профиль" class="icon"> Профиль</a>
+            <a href="/cart"><img src="/icons/cart.png" alt="Корзина" class="icon"> Корзина</a>
+        `;
+        
+        if (data.is_admin) {
+            navHtml += `<a href="/admin"><img src="/icons/admin.png" alt="Админ" class="icon"> Админ панель</a>`;
+        }
+        
+        navHtml += `<a href="#" onclick="logout()"><img src="/icons/logout.png" alt="Выход" class="icon"> Выйти</a>`;
+        document.getElementById('navLinks').innerHTML = navHtml;
+        
+        loadOrderHistory();
+        loadOrderStats();
+        loadCartCount();
+    } else {
+        window.location.href = '/login';
+    }
+});
+
+function loadOrderHistory() {
+    fetch("/history_data")
+    .then(r => r.json())
+    .then(orders => {
+        const container = document.getElementById('orders');
+        
+        if (Object.keys(orders).length === 0) {
+            container.innerHTML = '<div class="card"><img src="/icons/history.png" alt="Нет заказов" class="icon"> У вас пока нет заказов</div>';
+            return;
+        }
+        
+        let html = '';
+        
+        for (const [orderId, order] of Object.entries(orders)) {
+            html += `
+                <div class="order-group card">
+                    <div class="order-header">
+                        <h3><img src="/icons/history.png" alt="Заказ" class="icon"> Заказ #${orderId} от ${order.date}</h3>
+                        <span class="order-total">${order.total.toLocaleString()} ₽</span>
+                    </div>
+                    <table class="order-items">
+                        <thead>
+                            <tr>
+                                <th>Товар</th>
+                                <th>Цена</th>
+                                <th>Кол-во</th>
+                                <th>Сумма</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+            
+            order.items.forEach(item => {
+                html += `
+                    <tr>
+                        <td>${item.name}</td>
+                        <td>${item.price.toLocaleString()} ₽</td>
+                        <td>${item.qty}</td>
+                        <td>${item.total.toLocaleString()} ₽</td>
+                    </tr>
+                `;
+            });
+            
+            html += `
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+        
+        container.innerHTML = html;
+    });
+}
+
+function loadOrderStats() {
+    fetch("/client_stats")
+    .then(r => r.json())
+    .then(stats => {
+        document.getElementById('orderStats').innerHTML = `
+            <div class="stat-item">
+                <span class="stat-label"><img src="/icons/history.png" alt="Заказы" class="icon-small"> Всего заказов:</span>
+                <span class="stat-value">${stats.orders_count}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label"><img src="/icons/cart.png" alt="Потрачено" class="icon-small"> Всего потрачено:</span>
+                <span class="stat-value">${stats.total_spent.toLocaleString()} ₽</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label"><img src="/icons/category.png" alt="Средний чек" class="icon-small"> Средний чек:</span>
+                <span class="stat-value">${stats.orders_count > 0 ? Math.round(stats.total_spent / stats.orders_count).toLocaleString() : 0} ₽</span>
+            </div>
+        `;
+    });
+}
+
+function loadCartCount() {
+    const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+    const total = cart.reduce((sum, item) => sum + item.qty, 0);
+    document.getElementById('cartCount').textContent = total;
+}
+
+function logout() {
+    fetch("/logout", {method: "POST"})
+    .then(() => {
+        localStorage.removeItem('cart');
+        window.location.href = '/login';
+    });
+}
+</script>
+
+</body>
+</html>

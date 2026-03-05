@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ПИКСЕЛЬ - Магазин электроники</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Кастомное уведомление -->
+<div id="notification" class="notification hidden">
+    <div class="notification-content">
+        <img src="/icons/cart.png" alt="Корзина" class="notification-icon">
+        <span class="notification-message" id="notificationMessage">Товар добавлен в корзину</span>
+    </div>
+</div>
+
+<div class="header">
+    <div class="logo">
+        <img src="/icons/logo.png" alt="ПИКСЕЛЬ" class="logo-icon">
+        <h1>ПИКСЕЛЬ</h1>
+    </div>
+    <div class="user-info" id="userInfo"></div>
+    <div class="cart-info" onclick="location.href='/cart'">
+        <img src="/icons/cart.png" alt="Корзина" class="icon">
+        Корзина (<span id="cartCount">0</span>)
+    </div>
+    
+    <!-- Выпадающее меню навигации -->
+    <div class="nav-links" id="navLinks"></div>
+</div>
+
+<!-- Кнопка категорий под логотипом -->
+<div class="category-button-container">
+    <button class="menu-toggle-btn" onclick="toggleMenu()">
+        Категории
+    </button>
+</div>
+
+<!-- Боковое меню для фильтрации по категориям -->
+<div class="side-menu" id="sideMenu">
+    <div class="side-menu-header">
+        <h3>Категории товаров</h3>
+        <button class="close-menu" onclick="toggleMenu()">✕</button>
+    </div>
+    <div class="side-menu-content">
+        <button class="category-btn side-category-btn active" onclick="filterByCategory('all')" id="btn-all">
+            Все товары
+        </button>
+        <div id="sideCategories"></div>
+    </div>
+</div>
+
+<!-- Затемнение фона при открытом меню -->
+<div class="overlay" id="overlay" onclick="toggleMenu()"></div>
+
+<h2>Каталог товаров</h2>
+<div id="products" class="products-grid"></div>
+
+<script>
+let currentUser = null;
+let currentCategory = 'all';
+let allProducts = [];
+let notificationTimer = null;
+
+// Функция для показа кастомного уведомления
+function showNotification(message, icon = '/icons/cart.png') {
+    const notification = document.getElementById('notification');
+    const messageElement = document.getElementById('notificationMessage');
+    const iconElement = document.querySelector('.notification-icon');
+    
+    if (notificationTimer) {
+        clearTimeout(notificationTimer);
+    }
+    
+    messageElement.textContent = message;
+    iconElement.src = icon;
+    
+    notification.classList.remove('hidden');
+    notification.classList.add('show');
+    
+    notificationTimer = setTimeout(() => {
+        notification.classList.remove('show');
+        notification.classList.add('hidden');
+    }, 2000);
+}
+
+function hideNotification() {
+    const notification = document.getElementById('notification');
+    notification.classList.remove('show');
+    notification.classList.add('hidden');
+}
+
+// Проверка авторизации при загрузке
+fetch("/check-auth")
+.then(r => r.json())
+.then(data => {
+    if (data.authenticated) {
+        currentUser = data.user;
+        document.getElementById('userInfo').innerHTML = `<img src="/icons/user.png" alt="Пользователь" class="icon"> ${data.username}`;
+        
+        let navHtml = `
+            <a href="/"><img src="/icons/home.png" alt="Главная" class="icon"> Главная</a>
+            <a href="/profile"><img src="/icons/profile.png" alt="Профиль" class="icon"> Профиль</a>
+            <a href="/history"><img src="/icons/history.png" alt="История" class="icon"> История</a>
+        `;
+        
+        if (data.is_admin) {
+            navHtml += `<a href="/admin"><img src="/icons/admin.png" alt="Админ" class="icon"> Админ панель</a>`;
+        }
+        
+        navHtml += `<a href="#" onclick="logout()"><img src="/icons/logout.png" alt="Выход" class="icon"> Выйти</a>`;
+        document.getElementById('navLinks').innerHTML = navHtml;
+        
+        loadCategories();
+        loadProducts();
+        loadCartCount();
+    } else {
+        window.location.href = '/login';
+    }
+});
+
+function toggleMenu() {
+    const sideMenu = document.getElementById('sideMenu');
+    const overlay = document.getElementById('overlay');
+    
+    sideMenu.classList.toggle('open');
+    overlay.classList.toggle('active');
+}
+
+function loadCategories() {
+    fetch("/categories")
+    .then(r => r.json())
+    .then(categories => {
+        const sideContainer = document.getElementById('sideCategories');
+        
+        if (sideContainer) sideContainer.innerHTML = '';
+        
+        categories.forEach(category => {
+            sideContainer.innerHTML += `
+                <button class="category-btn side-category-btn" onclick="filterByCategory('${category}')">
+                    ${category}
+                </button>
+            `;
+        });
+    });
+}
+
+function filterByCategory(category) {
+    currentCategory = category;
+    
+    document.querySelectorAll('#sideCategories .category-btn, #btn-all').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    
+    if (category === 'all') {
+        document.getElementById('btn-all').classList.add('active');
+        displayProducts(allProducts);
+    } else {
+        document.querySelectorAll('#sideCategories .category-btn').forEach(btn => {
+            if (btn.textContent.trim() === category) {
+                btn.classList.add('active');
+            }
+        });
+        
+        const filtered = allProducts.filter(p => p[3] === category);
+        displayProducts(filtered);
+    }
+    
+    toggleMenu();
+}
+
+function loadProducts() {
+    fetch("/products")
+    .then(r => r.json())
+    .then(products => {
+        allProducts = products;
+        displayProducts(products);
+    });
+}
+
+function displayProducts(products) {
+    const container = document.getElementById('products');
+    container.innerHTML = '';
+    products.forEach(p => {
+        const imageUrl = p[4] || '/images/placeholder.jpg';
+        const productName = p[1].replace(/"/g, '&quot;').replace(/'/g, "\\'");
+        
+        container.innerHTML += `
+            <div class="product-card">
+                <img src="${imageUrl}" alt="${p[1]}" class="product-image" 
+                     onerror="this.src='/images/placeholder.jpg'; this.onerror=null;">
+                <h3>${p[1]}</h3>
+                <div class="product-category">${p[3]}</div>
+                <div class="price">${p[2].toLocaleString()} ₽</div>
+                <button onclick="addToCart(${p[0]}, '${productName}', ${p[2]})">
+                    <img src="/icons/add-to-cart.png" alt="Добавить" class="icon"> Добавить в корзину
+                </button>
+            </div>
+        `;
+    });
+}
+
+function addToCart(id, name, price) {
+    let cart = JSON.parse(localStorage.getItem('cart') || '[]');
+    const existingItem = cart.find(item => item.id === id);
+    
+    if (existingItem) {
+        existingItem.qty += 1;
+        showNotification(`+ Еще один ${name} добавлен в корзину`, '/icons/cart.png');
+    } else {
+        cart.push({id, name, price, qty: 1});
+        showNotification(`${name} добавлен в корзину`, '/icons/cart.png');
+    }
+    
+    localStorage.setItem('cart', JSON.stringify(cart));
+    loadCartCount();
+}
+
+function loadCartCount() {
+    const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+    const total = cart.reduce((sum, item) => sum + item.qty, 0);
+    document.getElementById('cartCount').textContent = total;
+}
+
+function logout() {
+    fetch("/logout", {method: "POST"})
+    .then(() => {
+        localStorage.removeItem('cart');
+        showNotification('Вы вышли из системы', '/icons/logout.png');
+        setTimeout(() => {
+            window.location.href = '/login';
+        }, 1000);
+    });
+}
+
+// Закрытие меню при клике вне его
+document.addEventListener('click', function(event) {
+    const sideMenu = document.getElementById('sideMenu');
+    const menuToggle = document.querySelector('.menu-toggle-btn');
+    
+    if (!sideMenu.contains(event.target) && !menuToggle.contains(event.target) && sideMenu.classList.contains('open')) {
+        toggleMenu();
+    }
+});
+
+// Клик по уведомлению скрывает его
+document.getElementById('notification').addEventListener('click', hideNotification);
+</script>
+
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Профиль - ПИКСЕЛЬ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="header">
+    <div class="logo">
+        <img src="/icons/logo.png" alt="ПИКСЕЛЬ" class="logo-icon">
+        <h1>ПИКСЕЛЬ</h1>
+    </div>
+    <div class="user-info" id="userInfo"></div>
+    <div class="cart-info" onclick="location.href='/cart'">
+        <img src="/icons/cart.png" alt="Корзина" class="icon">
+        Корзина (<span id="cartCount">0</span>)
+    </div>
+    <div class="nav-links" id="navLinks"></div>
+</div>
+
+<h2><img src="/icons/profile.png" alt="Профиль" class="icon"> Личный кабинет</h2>
+
+<div class="profile-container">
+    <div class="profile-info card">
+        <h3><img src="/icons/user.png" alt="Информация" class="icon"> Информация о клиенте</h3>
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Логин:</span>
+                <span class="info-value" id="username"></span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">ID клиента:</span>
+                <span class="info-value" id="userId"></span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Дата регистрации:</span>
+                <span class="info-value" id="regDate"></span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Всего заказов:</span>
+                <span class="info-value" id="totalOrders"></span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Общая сумма покупок:</span>
+                <span class="info-value" id="totalSpent"></span> ₽
+            </div>
+            <div class="info-item">
+                <span class="info-label">Любимый товар:</span>
+                <span class="info-value" id="favoriteProduct"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="recent-orders card">
+        <h3><img src="/icons/history.png" alt="История" class="icon"> Последние заказы</h3>
+        <div id="recentOrders"></div>
+    </div>
+</div>
+
+<script>
+fetch("/check-auth")
+.then(r => r.json())
+.then(data => {
+    if (data.authenticated) {
+        document.getElementById('userInfo').innerHTML = `<img src="/icons/user.png" alt="Пользователь" class="icon"> ${data.username}`;
+        
+        let navHtml = `
+            <a href="/"><img src="/icons/home.png" alt="Главная" class="icon"> Главная</a>
+            <a href="/history"><img src="/icons/history.png" alt="История" class="icon"> История</a>
+            <a href="/cart"><img src="/icons/cart.png" alt="Корзина" class="icon"> Корзина</a>
+        `;
+        
+        if (data.is_admin) {
+            navHtml += `<a href="/admin"><img src="/icons/admin.png" alt="Админ" class="icon"> Админ панель</a>`;
+        }
+        
+        navHtml += `<a href="#" onclick="logout()"><img src="/icons/logout.png" alt="Выход" class="icon"> Выйти</a>`;
+        document.getElementById('navLinks').innerHTML = navHtml;
+        
+        loadClientStats();
+        loadRecentOrders();
+        loadCartCount();
+    } else {
+        window.location.href = '/login';
+    }
+});
+
+function loadClientStats() {
+    fetch("/client_stats")
+    .then(r => r.json())
+    .then(stats => {
+        document.getElementById('username').textContent = stats.username;
+        document.getElementById('userId').textContent = stats.user_id;
+        document.getElementById('regDate').textContent = stats.reg_date;
+        document.getElementById('totalOrders').textContent = stats.orders_count;
+        document.getElementById('totalSpent').textContent = stats.total_spent.toLocaleString();
+        document.getElementById('favoriteProduct').textContent = stats.favorite_product;
+    });
+}
+
+function loadRecentOrders() {
+    fetch("/history_data")
+    .then(r => r.json())
+    .then(orders => {
+        const container = document.getElementById('recentOrders');
+        const ordersList = Object.entries(orders).slice(0, 3);
+        
+        if (ordersList.length === 0) {
+            container.innerHTML = '<p>У вас пока нет заказов</p>';
+            return;
+        }
+        
+        let html = '';
+        ordersList.forEach(([orderId, order]) => {
+            html += `
+                <div class="recent-order-item">
+                    <div class="order-date"><img src="/icons/history.png" alt="Дата" class="icon-small"> ${order.date}</div>
+                    <div class="order-items">${order.items.length} товаров</div>
+                    <div class="order-total">${order.total.toLocaleString()} ₽</div>
+                </div>
+            `;
+        });
+        
+        container.innerHTML = html;
+    });
+}
+
+function loadCartCount() {
+    const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+    const total = cart.reduce((sum, item) => sum + item.qty, 0);
+    document.getElementById('cartCount').textContent = total;
+}
+
+function logout() {
+    fetch("/logout", {method: "POST"})
+    .then(() => {
+        localStorage.removeItem('cart');
+        window.location.href = '/login';
+    });
+}
+</script>
+
+</body>
+</html>

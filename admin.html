@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Админ панель - ПИКСЕЛЬ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="header">
+    <div class="logo">
+        <img src="/icons/logo.png" alt="ПИКСЕЛЬ" class="logo-icon">
+        <h1>ПИКСЕЛЬ</h1>
+    </div>
+    <div class="user-info" id="userInfo"></div>
+    <div class="nav-links" id="navLinks"></div>
+</div>
+
+<h2>Админ панель - База клиентов</h2>
+
+<div class="admin-controls">
+    <button onclick="exportToExcel()" class="export-btn">Экспорт в Excel</button>
+    <button onclick="loadClients()" class="refresh-btn">Обновить</button>
+</div>
+
+<div id="clientsList" class="clients-grid"></div>
+
+<!-- Модальное окно для заказов пользователя -->
+<div id="ordersModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeModal()">&times;</span>
+        <div id="modalContent">
+            <div class="loading">Загрузка заказов...</div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentUser = null;
+let clientsData = [];
+
+// Проверка авторизации
+fetch("/check-auth")
+.then(r => r.json())
+.then(data => {
+    if (data.authenticated && data.is_admin) {
+        currentUser = data;
+        document.getElementById('userInfo').innerHTML = `<img src="/icons/user.png" alt="Пользователь" class="icon"> ${data.username}`;
+        
+        document.getElementById('navLinks').innerHTML = `
+            <a href="/"><img src="/icons/home.png" alt="Главная" class="icon"> Главная</a>
+            <a href="/profile"><img src="/icons/profile.png" alt="Профиль" class="icon"> Профиль</a>
+            <a href="/history"><img src="/icons/history.png" alt="История" class="icon"> История</a>
+            <a href="/cart"><img src="/icons/cart.png" alt="Корзина" class="icon"> Корзина</a>
+            <a href="#" onclick="logout()">Выйти</a>
+        `;
+        loadClients();
+    } else {
+        window.location.href = '/login';
+    }
+});
+
+// Загрузка списка клиентов
+function loadClients() {
+    document.getElementById('clientsList').innerHTML = '<div class="loading">Загрузка клиентов...</div>';
+    
+    fetch("/admin/clients")
+    .then(r => r.json())
+    .then(clients => {
+        if (clients.error) {
+            alert("Доступ запрещен");
+            window.location.href = "/";
+            return;
+        }
+        
+        clientsData = clients;
+        
+        let html = '';
+        clients.forEach(c => {
+            html += `
+                <div class="client-card card ${c[7] ? 'admin-card' : ''}">
+                    <h3>${c[1]} ${c[7] ? '' : ''}</h3>
+                    <div class="client-details">
+                        <p><strong>ID:</strong> ${c[0]}</p>
+                        <p><strong>Зарегистрирован:</strong> ${c[2] || 'Нет данных'}</p>
+                        <p><strong>Заказов:</strong> ${c[3]}</p>
+                        <p><strong>Потрачено:</strong> ${c[4].toLocaleString()} ₽</p>
+                        <p><strong>Первый заказ:</strong> ${c[5] || 'Нет'}</p>
+                        <p><strong>Последний заказ:</strong> ${c[6] || 'Нет'}</p>
+                    </div>
+                    <div class="client-actions">
+                        <button onclick="viewUserOrders(${c[0]}, '${c[1]}')" class="view-orders-btn">
+                            Просмотр заказов
+                        </button>
+                    </div>
+                </div>
+            `;
+        });
+        document.getElementById('clientsList').innerHTML = html;
+    })
+    .catch(error => {
+        document.getElementById('clientsList').innerHTML = '<div class="error-message">Ошибка загрузки клиентов</div>';
+    });
+}
+
+// Функция экспорта в Excel (через CSV с расширением .xls)
+function exportToExcel() {
+    if (!clientsData || clientsData.length === 0) {
+        alert('Нет данных для экспорта');
+        return;
+    }
+    
+    // Создаем заголовки
+    const headers = [
+        'ID',
+        'Логин',
+        'Дата регистрации',
+        'Количество заказов',
+        'Сумма покупок (₽)',
+        'Первый заказ',
+        'Последний заказ',
+        'Администратор'
+    ];
+    
+    // Создаем строки данных
+    const rows = clientsData.map(c => [
+        c[0],
+        c[1],
+        c[2] || 'Нет данных',
+        c[3],
+        c[4],
+        c[5] || 'Нет',
+        c[6] || 'Нет',
+        c[7] ? 'Да' : 'Нет'
+    ]);
+    
+    // Объединяем заголовки и данные
+    const csvContent = [headers, ...rows]
+        .map(row => row.map(cell => {
+            // Экранируем запятые и кавычки
+            if (typeof cell === 'string' && (cell.includes(',') || cell.includes('"'))) {
+                return `"${cell.replace(/"/g, '""')}"`;
+            }
+            return cell;
+        }).join(','))
+        .join('\n');
+    
+    // Добавляем BOM для правильного отображения русских букв
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    
+    // Создаем ссылку для скачивания
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    
+    // Формируем имя файла с текущей датой
+    const date = new Date();
+    const fileName = `clients_${date.getFullYear()}-${(date.getMonth()+1).toString().padStart(2,'0')}-${date.getDate().toString().padStart(2,'0')}.xls`;
+    
+    link.href = url;
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    
+    // Очищаем
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
+// Просмотр заказов пользователя
+function viewUserOrders(userId, username) {
+    document.getElementById('ordersModal').style.display = 'block';
+    document.getElementById('modalContent').innerHTML = '<div class="loading">Загрузка заказов...</div>';
+    
+    fetch(`/admin/user/${userId}`)
+    .then(r => r.json())
+    .then(data => {
+        if (data.error) {
+            document.getElementById('modalContent').innerHTML = `
+                <div class="error-message">Ошибка: ${data.error}</div>
+            `;
+            return;
+        }
+        
+        let html = `
+            <div class="user-orders-header">
+                <h3>${username} (ID: ${data.user.id})</h3>
+                <div>
+                    <p><strong>Всего заказов:</strong> ${data.stats.orders_count}</p>
+                    <p><strong>Всего потрачено:</strong> ${data.stats.total_spent.toLocaleString()} ₽</p>
+                </div>
+            </div>
+        `;
+        
+        const orders = data.orders;
+        
+        if (Object.keys(orders).length === 0) {
+            html += '<p class="no-orders">У пользователя пока нет заказов</p>';
+        } else {
+            for (const [orderId, order] of Object.entries(orders)) {
+                html += `
+                    <div class="order-card">
+                        <h4>Заказ #${orderId} от ${order.date}</h4>
+                        <p><strong>Сумма заказа:</strong> ${order.total.toLocaleString()} ₽</p>
+                        <table class="order-items">
+                            <thead>
+                                <tr>
+                                    <th>Товар</th>
+                                    <th>Цена</th>
+                                    <th>Кол-во</th>
+                                    <th>Сумма</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                `;
+                
+                order.items.forEach(item => {
+                    html += `
+                        <tr>
+                            <td>${item.name}</td>
+                            <td>${item.price.toLocaleString()} ₽</td>
+                            <td>${item.qty}</td>
+                            <td>${item.total.toLocaleString()} ₽</td>
+                        </tr>
+                    `;
+                });
+                
+                html += `
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            }
+        }
+        
+        document.getElementById('modalContent').innerHTML = html;
+    })
+    .catch(error => {
+        document.getElementById('modalContent').innerHTML = `
+            <div class="error-message">Ошибка загрузки: ${error}</div>
+        `;
+    });
+}
+
+function closeModal() {
+    document.getElementById('ordersModal').style.display = 'none';
+}
+
+window.onclick = function(event) {
+    const modal = document.getElementById('ordersModal');
+    if (event.target == modal) {
+        modal.style.display = 'none';
+    }
+}
+
+function logout() {
+    fetch("/logout", {method: "POST"})
+    .then(() => {
+        window.location.href = '/login';
+    });
+}
+</script>
+
+</body>
+</html>

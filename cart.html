@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Корзина - ПИКСЕЛЬ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="notification" class="notification hidden">
+    <div class="notification-content">
+        <img src="/icons/cart.png" alt="Корзина" class="notification-icon">
+        <span class="notification-message" id="notificationMessage">Товар добавлен в корзину</span>
+    </div>
+</div>
+
+<div class="header">
+    <div class="logo">
+        <img src="/icons/logo.png" alt="ПИКСЕЛЬ" class="logo-icon">
+        <h1>ПИКСЕЛЬ</h1>
+    </div>
+    <div class="user-info" id="userInfo"></div>
+    <div class="cart-info" onclick="location.href='/cart'">
+        <img src="/icons/cart.png" alt="Корзина" class="icon">
+        Корзина (<span id="cartCount">0</span>)
+    </div>
+    <div class="nav-links" id="navLinks"></div>
+</div>
+
+<h2>Корзина</h2>
+<div id="cart-items" class="cart-container"></div>
+<div id="cart-summary" class="cart-summary-card" style="display:none;">
+    <h3>Итого: <span id="total-price">0</span> ₽</h3>
+    <div class="cart-actions">
+        <button onclick="checkout()" class="checkout-btn">Оформить заказ</button>
+        <button onclick="clearCart()" class="clear-btn">Очистить корзину</button>
+    </div>
+</div>
+<div id="empty-cart" class="empty-cart-card">
+    <img src="/icons/cart.png" alt="Пустая корзина" class="empty-cart-icon">
+    <p>Корзина пуста</p>
+    <a href="/" class="back-to-shop-btn">Перейти к покупкам</a>
+</div>
+
+<script>
+let currentUser = null;
+let notificationTimer = null;
+
+// Функция для показа кастомного уведомления
+function showNotification(message, icon = '/icons/cart.png') {
+    const notification = document.getElementById('notification');
+    const messageElement = document.getElementById('notificationMessage');
+    const iconElement = document.querySelector('.notification-icon');
+    
+    if (notificationTimer) {
+        clearTimeout(notificationTimer);
+    }
+    
+    messageElement.textContent = message;
+    iconElement.src = icon;
+    
+    notification.classList.remove('hidden');
+    notification.classList.add('show');
+    
+    notificationTimer = setTimeout(() => {
+        hideNotification();
+    }, 2000);
+}
+
+function hideNotification() {
+    const notification = document.getElementById('notification');
+    notification.classList.remove('show');
+    notification.classList.add('hidden');
+}
+
+fetch("/check-auth")
+.then(r => r.json())
+.then(data => {
+    if (data.authenticated) {
+        currentUser = data.user;
+        document.getElementById('userInfo').innerHTML = `<img src="/icons/user.png" alt="Пользователь" class="icon"> ${data.username}`;
+        
+        let navHtml = `
+            <a href="/"><img src="/icons/home.png" alt="Главная" class="icon"> Главная</a>
+            <a href="/profile"><img src="/icons/profile.png" alt="Профиль" class="icon"> Профиль</a>
+            <a href="/history"><img src="/icons/history.png" alt="История" class="icon"> История</a>
+        `;
+        
+        if (data.is_admin) {
+            navHtml += `<a href="/admin"><img src="/icons/admin.png" alt="Админ" class="icon"> Админ панель</a>`;
+        }
+        
+        navHtml += `<a href="#" onclick="logout()"><img src="/icons/logout.png" alt="Выход" class="icon"> Выйти</a>`;
+        document.getElementById('navLinks').innerHTML = navHtml;
+        
+        loadCart();
+        loadCartCount();
+    } else {
+        window.location.href = '/login';
+    }
+});
+
+function loadCart() {
+    const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+    const cartContainer = document.getElementById('cart-items');
+    const summary = document.getElementById('cart-summary');
+    const emptyCart = document.getElementById('empty-cart');
+    
+    if (cart.length === 0) {
+        cartContainer.innerHTML = '';
+        summary.style.display = 'none';
+        emptyCart.style.display = 'block';
+        return;
+    }
+    
+    emptyCart.style.display = 'none';
+    summary.style.display = 'block';
+    
+    let html = '';
+    let total = 0;
+    
+    cart.forEach((item, index) => {
+        const itemTotal = item.price * item.qty;
+        total += itemTotal;
+        html += `
+            <div class="cart-item">
+                <div class="cart-item-info">
+                    <h3>${item.name}</h3>
+                    <div class="cart-item-details">
+                        <span class="item-price">${item.price.toLocaleString()} ₽</span>
+                        <div class="item-quantity">
+                            <button onclick="updateQty(${index}, -1)" class="qty-btn">-</button>
+                            <span class="qty">${item.qty}</span>
+                            <button onclick="updateQty(${index}, 1)" class="qty-btn">+</button>
+                        </div>
+                        <span class="item-total">${itemTotal.toLocaleString()} ₽</span>
+                    </div>
+                </div>
+                <button onclick="removeItem(${index})" class="remove-btn">Удалить</button>
+            </div>
+        `;
+    });
+    
+    cartContainer.innerHTML = html;
+    document.getElementById('total-price').textContent = total.toLocaleString();
+}
+
+function updateQty(index, delta) {
+    let cart = JSON.parse(localStorage.getItem('cart') || '[]');
+    if (!cart[index]) return;
+    
+    cart[index].qty += delta;
+    
+    if (cart[index].qty <= 0) {
+        cart.splice(index, 1);
+        showNotification('Товар удален из корзины', '/icons/cart.png');
+    } else {
+        showNotification('Количество обновлено', '/icons/cart.png');
+    }
+    
+    localStorage.setItem('cart', JSON.stringify(cart));
+    loadCart();
+    loadCartCount();
+}
+
+function removeItem(index) {
+    let cart = JSON.parse(localStorage.getItem('cart') || '[]');
+    cart.splice(index, 1);
+    localStorage.setItem('cart', JSON.stringify(cart));
+    loadCart();
+    loadCartCount();
+    showNotification('Товар удален из корзины', '/icons/cart.png');
+}
+
+function clearCart() {
+    localStorage.removeItem('cart');
+    loadCart();
+    loadCartCount();
+    showNotification('Корзина очищена', '/icons/success.png');
+}
+
+function checkout() {
+    const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+    if (cart.length === 0) {
+        showNotification('Корзина пуста!', '/icons/warning.png');
+        return;
+    }
+    
+    fetch("/buy", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(cart.map(item => ({id: item.id, qty: item.qty})))
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.ok) {
+            showNotification('Заказ оформлен!', '/icons/success.png');
+            localStorage.removeItem('cart');
+            setTimeout(() => {
+                window.location.href = '/history';
+            }, 1000);
+        } else {
+            showNotification('Ошибка при оформлении заказа', '/icons/error.png');
+        }
+    })
+    .catch(error => {
+        showNotification('Ошибка соединения', '/icons/error.png');
+    });
+}
+
+function loadCartCount() {
+    const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+    const total = cart.reduce((sum, item) => sum + item.qty, 0);
+    document.getElementById('cartCount').textContent = total;
+}
+
+function logout() {
+    fetch("/logout", {method: "POST"})
+    .then(() => {
+        localStorage.removeItem('cart');
+        showNotification('Вы вышли из системы', '/icons/logout.png');
+        setTimeout(() => {
+            window.location.href = '/login';
+        }, 1000);
+    });
+}
+
+// Клик по уведомлению скрывает его
+document.getElementById('notification').addEventListener('click', hideNotification);
+</script>
+
+</body>
+</html>
